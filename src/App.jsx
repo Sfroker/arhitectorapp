@@ -19,12 +19,12 @@ import {
 } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCH7_WKF0XV4AOoh1tv1az2Td3FYoPcyyU",
-  authDomain: "my-notion-app-44a0c.firebaseapp.com",
-  projectId: "my-notion-app-44a0c",
-  storageBucket: "my-notion-app-44a0c.firebasestorage.app",
-  messagingSenderId: "805800515470",
-  appId: "1:805800515470:web:b626635911916e654776df"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
 const app = initializeApp(firebaseConfig);
@@ -35,9 +35,10 @@ const googleProvider = new GoogleAuthProvider();
 // Загрузка Mermaid для диаграмм (избегаем ошибок загрузки)
 const loadAssets = () => {
   if (!document.getElementById('mermaid-lib')) {
-    const s = document.createElement('script'); 
-    s.id = 'mermaid-lib'; 
+    const s = document.createElement('script');
+    s.id = 'mermaid-lib';
     s.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.2.4/dist/mermaid.min.js';
+    s.onerror = () => console.error('Не удалось загрузить Mermaid с CDN');
     document.head.appendChild(s);
   }
 };
@@ -113,23 +114,33 @@ export default function App() {
 
   const createPage = async (parentId = null) => {
     setSyncStatus('saving...');
-    const d = await addDoc(collection(db, 'users', user.uid, 'pages'), {
-      title: "", 
-      icon: "📄", 
-      blocks: [{ id: crypto.randomUUID(), type: 'text', content: '' }],
-      parentId: parentId, 
-      workspaceId: activeWorkspaceId, 
-      createdAt: serverTimestamp()
-    });
-    setActivePageId(d.id);
-    setSyncStatus('synced');
+    try {
+      const d = await addDoc(collection(db, 'users', user.uid, 'pages'), {
+        title: "",
+        icon: "📄",
+        blocks: [{ id: crypto.randomUUID(), type: 'text', content: '' }],
+        parentId: parentId,
+        workspaceId: activeWorkspaceId,
+        createdAt: serverTimestamp()
+      });
+      setActivePageId(d.id);
+      setSyncStatus('synced');
+    } catch (e) {
+      setSyncStatus('error');
+      console.error(e);
+    }
   };
 
   const deletePage = async (id, e) => {
     e.stopPropagation();
-    if(window.confirm('Удалить страницу?')) {
-      await deleteDoc(doc(db, 'users', user.uid, 'pages', id));
-      if (activePageId === id) setActivePageId(null);
+    if (window.confirm('Удалить страницу?')) {
+      try {
+        await deleteDoc(doc(db, 'users', user.uid, 'pages', id));
+        if (activePageId === id) setActivePageId(null);
+      } catch (e) {
+        setSyncStatus('error');
+        console.error(e);
+      }
     }
   };
 
@@ -155,7 +166,7 @@ export default function App() {
       <aside className={`bg-[#f7f7f5] dark:bg-[#202020] border-r border-stone-200 dark:border-stone-800 transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'w-0 overflow-hidden opacity-0' : 'w-64 opacity-100'} flex flex-col z-20`}>
         <div className="p-4 flex items-center justify-between group hover:bg-stone-200 dark:hover:bg-stone-800 cursor-pointer transition-colors">
           <div className="flex items-center gap-2 overflow-hidden">
-            <div className="w-6 h-6 rounded bg-stone-300 dark:bg-stone-700 flex items-center justify-center text-xs font-bold">{user.email[0].toUpperCase()}</div>
+            <div className="w-6 h-6 rounded bg-stone-300 dark:bg-stone-700 flex items-center justify-center text-xs font-bold">{user?.email?.[0]?.toUpperCase() ?? '?'}</div>
             <div className="font-bold text-sm truncate">{user.displayName || 'Пользователь'}'s Notion</div>
           </div>
           <button onClick={(e) => {e.stopPropagation(); setIsSidebarCollapsed(true)}} className="opacity-0 group-hover:opacity-100 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300">
@@ -411,7 +422,7 @@ function SeamlessIDE({ data, onUpdate, onFullscreen }) {
       if (s.language === 'Mermaid' && window.mermaid && s.code) {
         try {
           setError('');
-          window.mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'loose' });
+          window.mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict' });
           const id = 'm' + crypto.randomUUID().replace(/-/g, '');
           const { svg: res } = await window.mermaid.render(id, s.code);
           setSvg(res);
